@@ -1612,6 +1612,50 @@ cleanup() {
     exit 0
 }
 
+menu_uninstall() {
+    section "Uninstall Backhaul"
+    echo -e "  ${LRED}${BOLD}⚠  WARNING: This will permanently remove:${NC}"
+    echo -e "  ${BULLET} Binary     : ${CYAN}$BINARY${NC}"
+    echo -e "  ${BULLET} Configs    : ${CYAN}$INSTALL_DIR${NC}"
+    echo -e "  ${BULLET} Certificates : ${CYAN}$CERT_DIR${NC}"
+    echo -e "  ${BULLET} Backups    : ${CYAN}$BACKUP_DIR${NC}"
+    echo -e "  ${BULLET} Services   : ${CYAN}all backhaul-*.service${NC}"
+    separator
+
+    local svcs=()
+    list_tunnels svcs
+    if [[ ${#svcs[@]} -gt 0 ]]; then
+        echo -e "  ${BULLET} Active services to remove: ${#svcs[@]}"
+    fi
+    echo ""
+    prompt "Type ${LRED}UNINSTALL${NC} (all caps) to confirm:"; read -r confirm
+    [[ "$confirm" != "UNINSTALL" ]] && { info "Aborted."; press_enter; return; }
+
+    info "Stopping and removing all services..."
+    for svc in "${svcs[@]}"; do
+        systemctl stop "$svc" 2>/dev/null || true
+        systemctl disable "$svc" 2>/dev/null || true
+        rm -f "$SERVICE_DIR/$svc"
+    done
+    systemctl daemon-reload
+
+    info "Removing configs and certificates..."
+    rm -rf "$INSTALL_DIR"
+
+    info "Removing binary..."
+    rm -f "$BINARY"
+
+    success "Backhaul полностью удален."
+    echo -e "\n${DIM}Directories and files removed:${NC}"
+    echo -e "  ${BULLET} ${DIM}$BINARY${NC}"
+    echo -e "  ${BULLET} ${DIM}$INSTALL_DIR${NC}"
+    echo -e "  ${BULLET} ${DIM}${#svcs[@]} service file(s) from $SERVICE_DIR${NC}"
+    echo ""
+    press_enter
+    echo -e "\n${DIM}Bye!${NC}\n"
+    exit 0
+}
+
 main_menu() {
     trap 'cleanup' INT TERM
 
@@ -1627,6 +1671,7 @@ main_menu() {
         echo -e "  ${GRAY}[6]${NC}  System Info"
         echo -e "  ${GRAY}[7]${NC}  Install / Update Binary"
         echo -e "  ${LCYAN}[8]${NC}  Live Monitor ${DIM}(refresh every 5s)${NC}"
+        echo -e "  ${LRED}[9]${NC}  Uninstall ${DIM}(remove all)${NC}"
         echo -e "  ${RED}[0]${NC}  Exit"
         separator
         prompt "Choice:"; read -r main_choice
@@ -1640,6 +1685,7 @@ main_menu() {
             6) menu_info ;;
             7) menu_install ;;
             8) menu_monitor ;;
+            9) menu_uninstall ;;
             0)
                 echo -e "\n${DIM}Bye!${NC}\n"
                 exit 0
@@ -1651,6 +1697,34 @@ main_menu() {
         esac
     done
 }
+
+# ─── CLI Flags ───────────────────────────────────────────────────────────────
+if [[ $# -gt 0 ]]; then
+    case "$1" in
+        --uninstall|-u)
+            require_root
+            menu_uninstall
+            ;;
+        --help|-h)
+            echo -e "${BOLD}Backhaul Tunnel Manager v1.1.1${NC}"
+            echo ""
+            echo -e "  ${BOLD}Usage:${NC}"
+            echo -e "    bash tunnel.sh              ${DIM}Run interactive menu${NC}"
+            echo -e "    bash tunnel.sh --uninstall  ${DIM}Remove Backhaul completely${NC}"
+            echo -e "    bash tunnel.sh --help       ${DIM}Show this help${NC}"
+            echo ""
+            echo -e "  ${BOLD}One-liner install:${NC}"
+            echo -e "    bash <(curl -s https://raw.githubusercontent.com/hemansadeghi/Backhaul-t/main/tunnel.sh)"
+            echo ""
+            exit 0
+            ;;
+        *)
+            echo -e "${FAIL} ${LRED}Unknown flag: $1${NC}"
+            echo -e "  ${DIM}Use --help for usage info${NC}"
+            exit 1
+            ;;
+    esac
+fi
 
 # ─── Entry Point ─────────────────────────────────────────────────────────────
 if [[ ! -v BASH_VERSION ]]; then
